@@ -4,6 +4,9 @@ const { loadAll, esc, toast } = globalThis.SiwolCommon;
 const { decodePerson, ROLES } = globalThis.SiwolScoring;
 
 const KEY = 'siwol-test-v1';
+// 통계용 나이 범위 (서버 검사 조건과 같게 유지)
+const AGE = { parent: [15, 99], child: [0, 30] };
+const validAge = (v, [lo, hi]) => Number.isInteger(v) && v >= lo && v <= hi;
 const app = document.getElementById('app');
 let D, state, store;
 
@@ -35,6 +38,13 @@ function renderStart() {
     <div class="roles" role="group" aria-label="${esc(c.rolePrompt)}">
       ${ROLES.map(r => `<button type="button" class="role" data-role="${r}" aria-pressed="${state.role === r}">${esc(c.roles[r])}</button>`).join('')}
     </div>
+    ${store.remote ? `
+    <div class="section-label" style="margin-top:22px">${esc(c.agePrompt)}</div>
+    <div class="age-grid">
+      <label>${esc(c.parentAge)}<span class="input-wrap"><input id="parent-age" class="input" type="number" inputmode="numeric" min="${AGE.parent[0]}" max="${AGE.parent[1]}" placeholder="예: 38" value="${esc(state.parentAge ?? '')}"><span>세</span></span></label>
+      <label>${esc(c.childAge)}<span class="input-wrap"><input id="child-age" class="input" type="number" inputmode="numeric" min="${AGE.child[0]}" max="${AGE.child[1]}" placeholder="예: 7" value="${esc(state.childAge ?? '')}"><span>세</span></span></label>
+    </div>
+    <p class="small" style="margin:8px 0 16px">${esc(c.ageHelp)}</p>` : ''}
     ${showCode ? `
     <details class="code-box" ${state.code ? 'open' : ''}>
       <summary>${esc(c.codePrompt)}</summary>
@@ -49,8 +59,14 @@ function renderStart() {
     state.role = b.dataset.role; save(); renderStart();
   }));
   app.querySelector('#code')?.addEventListener('input', e => { state.code = e.target.value.trim(); save(); });
+  app.querySelector('#parent-age')?.addEventListener('input', e => { state.parentAge = e.target.value === '' ? null : +e.target.value; save(); });
+  app.querySelector('#child-age')?.addEventListener('input', e => { state.childAge = e.target.value === '' ? null : +e.target.value; save(); });
   app.querySelector('#start').addEventListener('click', async () => {
     if (!state.role) { toast('누가 검사하시는지 먼저 골라주세요.'); return; }
+    if (store.remote) {
+      if (!validAge(state.parentAge, AGE.parent)) { toast(`부모 나이를 ${AGE.parent[0]}~${AGE.parent[1]}세 사이로 입력해 주세요.`); app.querySelector('#parent-age').focus(); return; }
+      if (!validAge(state.childAge, AGE.child)) { toast(`아이 나이를 ${AGE.child[0]}~${AGE.child[1]}세 사이로 입력해 주세요.`); app.querySelector('#child-age').focus(); return; }
+    }
     // 가족 코드를 입력했다면 시작 전에 합류 가능한지 확인
     if (showCode && state.code) {
       try {
@@ -119,7 +135,7 @@ function renderPage() {
   app.querySelector('#prev').addEventListener('click', () => history.back());
   app.querySelector('#restart').addEventListener('click', () => {
     if (confirm('처음으로 돌아가면 지금까지의 응답이 모두 지워집니다. 계속할까요?')) {
-      state = { role: null, answers: {}, page: null, invite: state.invite, prevToken: state.prevToken, code: state.code };
+      state = { role: null, answers: {}, page: null, invite: state.invite, prevToken: state.prevToken, code: state.code, parentAge: state.parentAge, childAge: state.childAge };
       save(); history.pushState({}, '', location.pathname + location.search); renderStart();
     }
   });
@@ -143,6 +159,7 @@ async function finish(btn) {
     const url = await store.submit({
       role: state.role, answers: state.answers, items: D.items.items,
       invite: state.invite, code: state.code, prevToken: state.prevToken, itemsVersion: D.items.version,
+      parentAge: state.parentAge, childAge: state.childAge,
     });
     try { sessionStorage.removeItem(KEY); } catch { /* noop */ }
     location.href = url;

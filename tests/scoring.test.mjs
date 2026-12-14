@@ -7,7 +7,7 @@ import vm from 'node:vm';
 // scoring.js 는 브라우저 전역(SiwolScoring)으로 노출되는 일반 스크립트
 vm.runInThisContext(readFileSync(new URL('../assets/js/scoring.js', import.meta.url), 'utf8'));
 const {
-  AREA_KEYS, scoreAnswers, band, distance, evaluate, pickCombo, pickShape, pickFocus,
+  AREA_KEYS, scoreAnswers, band, distance, evaluate, extremes, pickCombo, pickShape, pickFocus,
   compareCouple, encodePerson, decodePerson,
 } = globalThis.SiwolScoring;
 
@@ -34,14 +34,15 @@ test('조합표는 8영역 28쌍 × 4방향을 빠짐없이 덮는다', () => {
   assert.equal(seen.size, 112);
 });
 
-test('컷오프 경계', () => {
-  const ach = areas[2]; // 성과 지향 23 / 24–37 / 38
-  assert.equal(band(ach, 23), 'low');
-  assert.equal(band(ach, 24), 'ideal');
-  assert.equal(band(ach, 37), 'ideal');
-  assert.equal(band(ach, 38), 'high');
-  assert.equal(distance(areas[0], 24), 3); // 애정 24 → 27에서 3점 아래 (목업과 동일)
-  assert.equal(distance(ach, 40), 3);      // 성과 40 → 37에서 3점 위 (목업과 동일)
+test('컷오프 경계: 전 영역 공통 24 이하 낮음 / 25~35 이상적 / 36 이상 높음', () => {
+  for (const a of areas) {
+    assert.equal(band(a, 24), 'low');
+    assert.equal(band(a, 25), 'ideal');
+    assert.equal(band(a, 35), 'ideal');
+    assert.equal(band(a, 36), 'high');
+  }
+  assert.equal(distance(areas[0], 22), 3);
+  assert.equal(distance(areas[2], 40), 5);
 });
 
 test('문항 합산', () => {
@@ -51,14 +52,25 @@ test('문항 합산', () => {
   assert.throws(() => scoreAnswers(items, ans));
 });
 
-test('목업 예시: 적정 3개, 조합 10개, 모양 D', () => {
+test('핵심 결과: 가장 높은 영역 · 가장 낮은 영역', () => {
   const ev = evaluate(areas, MOM);
   assert.equal(ev.idealCount, 3);
-  const c = pickCombo(ev, combos);
-  assert.equal(c.total, 10);
-  assert.equal(c.top.priority, 1);
-  assert.equal(c.top.id, 7); // 애정↓ 성과↑ (1단계, 이탈 거리 동점 → 번호 작은 쪽)
-  assert.equal(pickShape(ev), 'D');
+  const ex = extremes(ev);
+  assert.deepEqual(ex.highest.map(r => r.key), ['achievement']);
+  assert.deepEqual(ex.lowest.map(r => r.key), ['consistency']);
+  assert.equal(ex.max, 40); assert.equal(ex.min, 22);
+  // 동점이면 모두
+  const tie = extremes(evaluate(areas, [40, 30, 40, 30, 20, 30, 20, 30]));
+  assert.deepEqual(tie.highest.map(r => r.key), ['affection', 'achievement']);
+  assert.deepEqual(tie.lowest.map(r => r.key), ['discipline', 'implicit']);
+  assert.equal(extremes(evaluate(areas, Array(8).fill(30))).same, true);
+});
+
+test('영역 문구: 세 구간 모두 본문과 책 안내가 있다', () => {
+  for (const a of areas) for (const k of ['high', 'ideal', 'low']) {
+    assert.ok(a.bands[k].line.length > 40, `${a.key}.${k}`);
+    assert.match(a.bands[k].book, new RegExp(`^→ 책 PART ${a.no} 「${a.name}」의 .+ 참고하세요\\.$`));
+  }
 });
 
 test('일관성↑ 짝은 제외', () => {

@@ -124,3 +124,14 @@ tests/db.test.mjs                   SQL 함수 테스트 (로컬 Postgres)
 - 결과 보관 기간 (예: 2년 뒤 자동 삭제)
 - 연락처 파기 시점 (출간 알림 발송 후 즉시 등)
 - 카카오 알림톡 도입 시점
+
+## 8. v2.1 추가 (2026-12): 나이 · 후기 · 통계
+
+- `supabase/migrations/0002_ages_feedback_stats.sql` — 0001 다음에 실행
+  - `results.parent_age`(15~99), `results.child_age`(0~30): 시작 화면에서 입력 (서버 모드에서 필수)
+  - `feedback` 표 + `submit_feedback(p_token, p_text)` RPC: 결과 화면 맨 아래 "검사 후기 남기기" (결과 1건당 1개, 다시 보내면 고쳐 씀, 1,000자)
+  - `admin.results_overview` 보기: 검사일시 · 역할 · 부모 나이 · 아이 나이 · 8영역 점수 · 가장 높은/낮은 영역 · 가족 코드 · 재검사 · 후기
+- **통계 보는 법:** Supabase 대시보드 → Table Editor → 위쪽 schema 선택에서 `admin` → `results_overview` → 필요하면 Export(CSV)로 엑셀에서 열기
+  - admin 스키마는 웹 API에 열려 있지 않아 브라우저(공개 키)로는 읽을 수 없음
+- 판정 기준(전 영역 공통): 낮은 편 24점 이하 · 이상적인 편 25~35점 · 높은 편 36점 이상
+- 결과 화면 핵심 결과: 가장 높은 영역 · 가장 낮은 영역 (동점이면 모두). 조합 카드·모양 문구는 화면에서 뺌 (데이터와 함수는 남겨 둠)

@@ -87,6 +87,17 @@ function pickFocus(ev) {
   return [...out].sort((x, y) => weak(x) - weak(y) || y.distance - x.distance || x.index - y.index)[0];
 }
 
+/** 핵심 결과: 점수가 가장 높은 영역·가장 낮은 영역 (동점이면 모두) */
+function extremes(ev) {
+  const vals = ev.rows.map(r => r.score);
+  const max = Math.max(...vals), min = Math.min(...vals);
+  return {
+    max, min, same: max === min,
+    highest: ev.rows.filter(r => r.score === max),
+    lowest: ev.rows.filter(r => r.score === min),
+  };
+}
+
 /** 결과 영역 카드 전체를 한 번에 판단 */
 function interpret(ev, combos, opts) {
   const combo = pickCombo(ev, combos, opts);
@@ -137,5 +148,5 @@ function todayStamp(d = new Date()) {
   return `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
 }
 
-globalThis.SiwolScoring = { AREA_KEYS, MIN, scoreAnswers, band, idealRange, distance, evaluate, pickCombo, pickShape, pickFocus, interpret, compareCouple, ROLES, encodePerson, decodePerson, todayStamp, MAX };
+globalThis.SiwolScoring = { AREA_KEYS, MIN, scoreAnswers, band, idealRange, distance, evaluate, extremes, pickCombo, pickShape, pickFocus, interpret, compareCouple, ROLES, encodePerson, decodePerson, todayStamp, MAX };
 })();

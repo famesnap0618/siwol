@@ -6,19 +6,20 @@
 // - /dev/notifications 에서 알림 대기열 확인
 // 서버를 끄면 데이터는 사라집니다.
 import http from 'node:http';
-import { readFile } from 'node:fs/promises';
+import { readFile, readdir } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PGlite } from '@electric-sql/pglite';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const PORT = Number(process.env.PORT || 5174);
-const RPC = new Set(['submit_result', 'get_result', 'check_family', 'subscribe']);
+const RPC = new Set(['submit_result', 'get_result', 'check_family', 'subscribe', 'submit_feedback']);
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png' };
 
 const db = new PGlite();
 await db.exec('create role anon; create role authenticated;');
-await db.exec(await readFile(join(ROOT, 'supabase/migrations/0001_init.sql'), 'utf8'));
+const MIG = join(ROOT, 'supabase/migrations');
+for (const f of (await readdir(MIG)).filter(f => f.endsWith('.sql')).sort()) await db.exec(await readFile(join(MIG, f), 'utf8'));
 
 const send = (res, code, body, type = 'application/json; charset=utf-8') => {
   res.writeHead(code, { 'Content-Type': type, 'Cache-Control': 'no-store' });
@@ -41,6 +42,10 @@ http.createServer(async (req, res) => {
         return r.rows[0].r;
       });
       return send(res, 200, out);
+    }
+    if (url.pathname === '/dev/stats') {
+      const r = await db.query(`select * from admin.results_overview`);
+      return send(res, 200, r.rows);
     }
     if (url.pathname === '/dev/notifications') {
       const r = await db.query(`select n.created_at, n.kind, n.status, c.value as email, n.payload from notifications n join contacts c on c.id = n.contact_id order by n.created_at desc`);

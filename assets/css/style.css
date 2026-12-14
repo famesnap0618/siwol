@@ -213,3 +213,20 @@ table.diff .d { font-weight: 800; }
 .consent { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; color: var(--muted); line-height: 1.5; }
 .consent input { margin-top: 3px; flex: none; }
 .book .sub-form label, .book .consent { color: rgba(255,255,255,.75); }
+
+/* ---------- v2.1: 핵심 결과 · 나이 · 후기 ---------- */
+.core-title { font-size: 13px; font-weight: 700; color: var(--accent); letter-spacing: .04em; margin-bottom: 10px; }
+.core-row { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; align-items: baseline; padding: 12px 0; border-top: 1px solid var(--line); }
+.core-title + .core-row { border-top: 0; padding-top: 0; }
+.core-label { font-size: 13px; color: var(--muted); grid-row: span 2; min-width: 88px; }
+.core-row.hi .core-label::before { content: '▲ '; color: var(--accent); }
+.core-row.lo .core-label::before { content: '▼ '; color: var(--blue); }
+.core-name { font-size: 19px; }
+.core-score { font-size: 13px; color: var(--muted); }
+.book-ref { margin-top: 10px; color: var(--accent-ink); }
+.age-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+.age-grid label { display: grid; gap: 6px; font-size: 13px; color: var(--muted); }
+.age-grid .input-wrap { position: relative; }
+.age-grid .input-wrap span { position: absolute; right: 14px; top: 50%; transform: translateY(-50%); color: var(--muted); font-size: 14px; pointer-events: none; }
+textarea.input { width: 100%; min-height: 96px; padding: 12px 14px; resize: vertical; font: inherit; line-height: 1.5; margin-top: 10px; }
+.feedback h3 { margin: 0 0 6px; }

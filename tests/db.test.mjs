@@ -1,10 +1,11 @@
-// supabase/migrations/0001_init.sql 을 로컬 Postgres(PGlite)에 올려 RPC 함수를 검증
+// supabase/migrations/*.sql 을 순서대로 로컬 Postgres(PGlite)에 올려 RPC 함수를 검증
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { PGlite } from '@electric-sql/pglite';
 
-const sql = readFileSync(new URL('../supabase/migrations/0001_init.sql', import.meta.url), 'utf8');
+const MIG = new URL('../supabase/migrations/', import.meta.url);
+const sql = readdirSync(MIG).filter(f => f.endsWith('.sql')).sort().map(f => readFileSync(new URL(f, MIG), 'utf8')).join('\n');
 let db;
 
 // 엄마 목업 점수 24-31-40-30-38-28-37-22 가 나오도록 만든 응답
@@ -107,5 +108,41 @@ test('브라우저(anon)는 테이블을 직접 읽을 수 없음', async () => 
     assert.ok(r.token);
   } finally {
     await db.exec('reset role');
+  }
+});
+
+test('나이 저장 · 범위 검사', async () => {
+  const r = await rpc('submit_result', { p_role: 'f', p_answers: answersFor(DAD), p_parent_age: 41, p_child_age: 6 });
+  const row = (await db.query(`select parent_age, child_age from results where token = $1`, [r.token])).rows[0];
+  assert.deepEqual(row, { parent_age: 41, child_age: 6 });
+  await rpcErr('submit_result', { p_role: 'f', p_answers: answersFor(DAD), p_parent_age: 7 }, 'invalid_age');
+  await rpcErr('submit_result', { p_role: 'f', p_answers: answersFor(DAD), p_child_age: 40 }, 'invalid_age');
+});
+
+test('검사 후기: 저장 · 다시 보내면 고쳐 씀 · 빈 글 거절', async () => {
+  const r = await rpc('submit_result', { p_role: 'm', p_answers: answersFor(MOM), p_parent_age: 36, p_child_age: 4 });
+  assert.deepEqual(await rpc('submit_feedback', { p_token: r.token, p_text: '문항이 조금 길어요' }), { ok: true });
+  await rpc('submit_feedback', { p_token: r.token, p_text: '  결과가 잘 맞았어요  ' });
+  const rows = (await db.query(`select f.body from feedback f join results r on r.id = f.result_id where r.token = $1`, [r.token])).rows;
+  assert.deepEqual(rows, [{ body: '결과가 잘 맞았어요' }]);
+  await rpcErr('submit_feedback', { p_token: r.token, p_text: '   ' }, 'invalid_feedback');
+  await rpcErr('submit_feedback', { p_token: 'nope', p_text: 'x' }, 'result_not_found');
+});
+
+test('통계 보기: 나이 · 점수 · 가장 높은/낮은 영역 · 후기가 한 줄에', async () => {
+  const r = await rpc('submit_result', { p_role: 'm', p_answers: answersFor(MOM), p_parent_age: 33, p_child_age: 2 });
+  await rpc('submit_feedback', { p_token: r.token, p_text: '좋아요' });
+  const row = (await db.query(`select * from admin.results_overview where "부모 나이" = 33`)).rows[0];
+  assert.equal(row['역할'], '엄마');
+  assert.equal(row['아이 나이'], 2);
+  assert.equal(row['성과 지향'], 40);
+  assert.equal(row['가장 높은 영역'], '성과 지향');
+  assert.equal(row['가장 낮은 영역'], '일관성');
+  assert.equal(row['후기'], '좋아요');
+});
+
+test('통계 보기와 후기 표는 브라우저(anon)에서 읽을 수 없음', async () => {
+  for (const q of ['select * from admin.results_overview', 'select * from feedback']) {
+    await assert.rejects(db.transaction(async tx => { await tx.exec('set local role anon'); await tx.query(q); }), /permission denied/);
   }
 });

@@ -1,7 +1,7 @@
 (function () {
 // 결과 페이지 (본 결과 + 부부 비교)
 const { loadAll, esc, fill, fmtDate, shareLink, copyText, toast, ICON } = globalThis.SiwolCommon;
-const { evaluate, interpret, compareCouple, idealRange } = globalThis.SiwolScoring;
+const { evaluate, extremes, compareCouple, idealRange } = globalThis.SiwolScoring;
 const { radarSVG } = globalThis.SiwolRadar;
 
 const app = document.getElementById('app');
@@ -19,16 +19,15 @@ function areaBody(r) {
   const a = r.area, b = a.bands[r.band];
   const [lo, hi] = idealRange(a);
   const pos = v => ((v - 10) / 40) * 100;
-  const off = r.band === 'low' ? `경계에서 ${r.distance}점 아래` : r.band === 'high' ? `경계에서 ${r.distance}점 위` : '적정 범위 안';
+  const off = `${b.label} · ${b.range}`;
   return `
     <div class="track" aria-hidden="true">
       <div class="ideal" style="left:${pos(lo)}%;width:${pos(hi) - pos(lo)}%"></div>
       <div class="pin ${r.band === 'ideal' ? 'ideal-pin' : ''}" style="left:${pos(r.score)}%"></div>
     </div>
-    <div class="track-meta"><span>적정 범위 ${lo}~${hi}점</span><span class="${r.band === 'ideal' ? '' : 'off'}">${off}</span></div>
+    <div class="track-meta"><span>이상적인 범위 ${lo}~${hi}점</span><span class="${r.band === 'ideal' ? '' : 'off'}">${off}</span></div>
     <p class="line">${esc(b.line)}</p>
-    <div class="quote">${esc(b.teaser)}</div>
-    <div class="book-link"><b>${esc(fill(D.copy.result.bookLink, { part: a.no, name: a.name }))}</b><span>${esc(b.more)}</span></div>`;
+    <p class="small book-ref">${esc(b.book)}</p>`;
 }
 
 function chip(r) {
@@ -37,10 +36,9 @@ function chip(r) {
 }
 
 function renderAreas() {
-  // 가장 멀리 벗어난 두 영역은 펼쳐서 위에, 나머지는 번호 순 접힘 목록
-  const out = evMe.rows.filter(r => r.band !== 'ideal')
-    .sort((x, y) => y.distance - x.distance || x.index - y.index).slice(0, 2)
-    .sort((x, y) => x.index - y.index);
+  // 가장 높은 영역·가장 낮은 영역은 펼쳐서 위에, 나머지는 번호 순 접힘 목록
+  const ex = extremes(evMe);
+  const out = ex.same ? [] : [...ex.highest, ...ex.lowest];
   const openKeys = new Set(out.map(r => r.key));
   const rest = evMe.rows.filter(r => !openKeys.has(r.key));
   return `
@@ -58,45 +56,28 @@ function renderAreas() {
     </div>`;
 }
 
-function renderInterpretation() {
+function renderCore() {
   const R = D.copy.result;
-  const { combo, shape, focus } = interpret(evMe, D.combos.combos, { excludeConsistencyHigh: D.config.excludeConsistencyHighInPairs });
-  const shapeObj = shape && D.shapes.shapes.find(s => s.id === shape);
-  const arrow = d => `<span class="arrow">${d === 'high' ? '↑' : '↓'}</span>`;
+  const ex = extremes(evMe);
+  if (ex.same) return `<h2>${esc(fill(R.sameAll, { score: ex.max }))}</h2>`;
+  const names = rows => rows.map(r => `<b>${esc(r.area.name)}</b>`).join(' · ');
+  const row = (label, rows, score, cls) => `
+    <div class="core-row ${cls}">
+      <span class="core-label">${esc(label)}</span>
+      <span class="core-name">${names(rows)}</span>
+      <span class="core-score">${score}점 · ${esc(rows[0].area.bands[rows[0].band].short)}</span>
+    </div>`;
+  return `
+    <div class="core-title">${esc(R.coreTitle)}</div>
+    ${row(R.highest, ex.highest, ex.max, 'hi')}
+    ${row(R.lowest, ex.lowest, ex.min, 'lo')}`;
+}
 
-  if (combo) {
-    const c = combo.top, a = areaByKey(c.a), b = areaByKey(c.b);
-    const shapeLine = shapeObj && shape !== 'A'
-      ? `<div class="shape-note"><div><b>${esc(R.shapePrefix)}</b> ${shape === 'D' ? `둘러볼 영역이 ${evMe.outCount}개입니다. ` : ''}${esc(shapeObj.text)}</div></div>` : '';
-    const rest = combo.total - 1;
-    return `
-      <div class="card combo">
-        <div class="top"><span class="label">${esc(combo.soft ? R.comboTitleSoft : R.comboTitle)}</span><span class="badge">${esc(R.comboBadge)}</span></div>
-        <h3>${esc(a.name)} ${arrow(c.aDir)}<span class="plus">+</span>${esc(b.name)} ${arrow(c.bDir)}</h3>
-        <p>${esc(c.text)}</p>
-        ${shapeLine}
-        <div class="more"><span>${fill(esc(R.comboMore), { total: `<b>${combo.total}개</b>` })}</span>${rest > 0 ? `<a href="${esc(D.config.bookUrl || '#book')}">${esc(fill(R.comboMoreLink, { rest }))}</a>` : ''}</div>
-        <p class="small" style="margin-top:8px">→ 책 ${partsLink(c.parts)}</p>
-      </div>`;
-  }
-  if (shapeObj) {
-    return `
-      <div class="card combo">
-        <div class="top"><span class="label">${esc(R.shapePrefix)}</span></div>
-        <p style="margin-top:10px">${shape === 'D' ? `둘러볼 영역이 ${evMe.outCount}개입니다. ` : ''}${esc(shapeObj.text)}</p>
-        <p class="small" style="margin-top:10px">→ 책 ${shapeObj.parts ? partsLink(shapeObj.parts) : esc(shapeObj.book)}</p>
-      </div>`;
-  }
-  if (focus) {
-    return `
-      <div class="card combo">
-        <div class="top"><span class="label">${esc(R.focusTitle)}</span></div>
-        <h3>${esc(focus.area.name)} ${arrow(focus.band)}</h3>
-        <p>${esc(fill(R.focusText, { name: focus.area.name }))}</p>
-        <p class="small" style="margin-top:10px">→ 책 ${partsLink([focus.area.no])}</p>
-      </div>`;
-  }
-  return '';
+function coreText() {
+  const ex = extremes(evMe);
+  if (ex.same) return fill(D.copy.result.sameAll, { score: ex.max });
+  const n = rows => rows.map(r => r.area.name).join('·');
+  return `가장 높은 영역 ${n(ex.highest)} ${ex.max}점 · 가장 낮은 영역 ${n(ex.lowest)} ${ex.min}점`;
 }
 
 function miniRadarIcon() {
@@ -143,11 +124,11 @@ function renderMain() {
     <div class="meta">${fmtDate(me.date)} · ${esc(D.copy.start.roles[me.role])}</div>
 
     <div class="radar-wrap">${radarSVG({ areas: D.areas.areas, series, scoreLabels: true })}</div>
-    <div class="legend"><span><i class="lg-band"></i>적정 범위</span><span><i class="lg-dot"></i>둘러볼 영역</span><span><i class="lg-dot hollow"></i>적정</span>${prev ? `<span><i class="lg-line dash" style="border-color:#a99f94"></i>지난 검사 ${fmtDate(prev.date, false)}</span>` : ''}</div>
+    <div class="legend"><span><i class="lg-band"></i>이상적인 범위</span><span><i class="lg-dot"></i>높은·낮은 편</span><span><i class="lg-dot hollow"></i>이상적인 편</span>${prev ? `<span><i class="lg-line dash" style="border-color:#a99f94"></i>지난 검사 ${fmtDate(prev.date, false)}</span>` : ''}</div>
 
     <div class="card summary">
-      <h2>${esc(fill(R.summary, { n: evMe.idealCount, m: evMe.outCount }))}</h2>
-      <p>${esc(R.summarySub)}</p>
+      ${renderCore()}
+      <p class="small" style="margin-top:12px">${esc(R.coreNote)}</p>
       <hr class="divider">
       <p class="small">${esc(R.disclaimer)}</p>
     </div>
@@ -161,7 +142,7 @@ function renderMain() {
     <div class="section-label">영역별로 보기</div>
     ${renderAreas()}
 
-    <div style="margin-top:14px">${renderInterpretation()}</div>
+    ${renderFeedback()}
 
     <div style="margin-top:14px">${renderCoupleSlot()}</div>
 
@@ -207,7 +188,7 @@ function renderCompare() {
     <h1 style="margin-top:10px">${esc(P.title)}</h1>
     <div class="meta">${esc(nameMe)} ${fmtDate(me.date, false)} · ${esc(nameYou)} ${fmtDate(partner.date, false)}</div>
     <div class="radar-wrap">${radarSVG({ areas: D.areas.areas, series: [{ scores: me.scores }, { scores: partner.scores, dashed: true }], highlight: gap ? gap.index : -1 })}</div>
-    <div class="legend"><span><i class="lg-line"></i>${esc(nameMe)}</span><span><i class="lg-line dash"></i>${esc(nameYou)}</span><span><i class="lg-band"></i>적정 범위</span></div>
+    <div class="legend"><span><i class="lg-line"></i>${esc(nameMe)}</span><span><i class="lg-line dash"></i>${esc(nameYou)}</span><span><i class="lg-band"></i>이상적인 범위</span></div>
     ${gapCard}
     <div class="card acc" style="margin-top:14px">
       <table class="diff">
@@ -231,7 +212,7 @@ async function saveImage() {
     <text x="90" y="200" font-size="64" font-weight="800" fill="#2b2622">${esc(R.title)}</text>
     <text x="90" y="250" font-size="30" fill="#8a8178">${esc(fmtDate(me.date))} · ${esc(D.copy.start.roles[me.role])}</text>
     ${radar}
-    <text x="90" y="1210" font-size="36" font-weight="700" fill="#2b2622">${esc(fill(R.summary, { n: evMe.idealCount, m: evMe.outCount }))}</text>
+    <text x="90" y="1210" font-size="32" font-weight="700" fill="#2b2622">${esc(coreText())}</text>
     <text x="90" y="1270" font-size="26" fill="#8a8178">${esc(R.inviteHint)}</text>
   </svg>`;
   const img = new Image();
@@ -251,6 +232,29 @@ async function saveImage() {
   } catch (e) {
     console.error(e); toast('이미지를 만들지 못했어요. 화면을 캡처해 주세요.');
   } finally { URL.revokeObjectURL(url); }
+}
+
+// ---------- 검사 후기 ----------
+function renderFeedback() {
+  if (data.mode !== 'remote') return '';
+  const R = D.copy.result;
+  return `
+    <div class="card feedback" id="feedback" style="margin-top:14px">
+      <h3>${esc(R.feedbackTitle)}</h3>
+      <p class="small">${esc(R.feedbackBody)}</p>
+      <textarea id="fb-text" class="input" rows="4" maxlength="1000" placeholder="${esc(R.feedbackPlaceholder)}"></textarea>
+      <button type="button" class="btn btn-block" data-act="feedback" style="margin-top:10px">보내기</button>
+    </div>`;
+}
+
+async function doFeedback(btn) {
+  const text = document.getElementById('fb-text').value.trim();
+  if (!text) { toast('내용을 한 줄이라도 적어 주세요.'); return; }
+  btn.disabled = true;
+  try {
+    await store.feedback(data.token, text);
+    document.getElementById('feedback').innerHTML = `<h3>${esc(D.copy.result.feedbackTitle)}</h3><p class="small" style="margin:0">${esc(D.copy.result.feedbackDone)}</p>`;
+  } catch (e) { toast(e.message); btn.disabled = false; }
 }
 
 // ---------- 동작 ----------
@@ -299,6 +303,7 @@ async function act(name, btn) {
       if (data.mode === 'remote') { document.getElementById('book-form').classList.remove('hidden'); return; }
       toast('출간 알림 신청은 곧 열립니다.'); return;
     case 'subscribe': return doSubscribe(btn);
+    case 'feedback': return doFeedback(btn);
   }
 }
 
@@ -324,7 +329,7 @@ const SAMPLE = 'result.html?r=m&d=20261021&s=24-31-40-30-38-28-37-22';
 (async function init() {
   const params = new URLSearchParams(location.search);
   try {
-    D = await loadAll(['areas', 'combos', 'couple', 'shapes', 'copy', 'config']);
+    D = await loadAll(['areas', 'couple', 'copy', 'config']);
     store = globalThis.SiwolStore.createStore(D.config);
     data = await store.load(params);
     me = data.me; partner = data.partner;

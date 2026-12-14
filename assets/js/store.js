@@ -14,6 +14,8 @@ const ERR = {
   result_not_found: '결과를 찾을 수 없어요.',
   consent_required: '개인정보 수집·이용에 동의해 주세요.',
   invalid_contact: '연락처 형식을 확인해 주세요.',
+  invalid_age: '나이를 다시 확인해 주세요.',
+  invalid_feedback: '후기는 1,000자 이내로 적어 주세요.',
 };
 
 class StoreError extends Error {
@@ -48,13 +50,14 @@ function createStore(config) {
     StoreError,
 
     /** 검사 제출 → 결과 페이지 주소 */
-    async submit({ role, answers, items, invite, code, prevToken, itemsVersion }) {
+    async submit({ role, answers, items, invite, code, prevToken, itemsVersion, parentAge, childAge }) {
       if (remote) {
         const arr = items.map(it => answers[it.id]);
         const r = await rpc('submit_result', {
           p_role: role, p_answers: arr,
           p_invite: invite?.token || null, p_code: code || null,
           p_previous_token: prevToken || null, p_items_version: itemsVersion || 1,
+          p_parent_age: parentAge ?? null, p_child_age: childAge ?? null,
         });
         return `result.html?t=${encodeURIComponent(r.token)}`;
       }
@@ -85,6 +88,11 @@ function createStore(config) {
 
     async subscribe(token, purpose, channel, value) {
       return rpc('subscribe', { p_token: token, p_purpose: purpose, p_channel: channel, p_value: value, p_consent: true });
+    },
+
+    /** 검사 후기 · 개선 의견 */
+    async feedback(token, text) {
+      return rpc('submit_feedback', { p_token: token, p_text: text });
     },
 
     /** 배우자 초대 링크 */
