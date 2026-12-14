@@ -3,7 +3,7 @@
 const { loadAll, esc, toast } = globalThis.SiwolCommon;
 const { decodePerson, ROLES } = globalThis.SiwolScoring;
 
-const KEY = 'siwol-test-v1';
+const KEY = 'siwol-test-v2'; // 문항 v2 (상황 + 행동 예시)
 // 통계용 나이 범위 (서버 검사 조건과 같게 유지)
 const AGE = { parent: [15, 99], child: [0, 30] };
 const validAge = (v, [lo, hi]) => Number.isInteger(v) && v >= lo && v <= hi;
@@ -34,6 +34,7 @@ function renderStart() {
     <div class="notes">
       ${c.notes.map((n, i) => `<div class="note"><b>${i === 0 ? '하나' : '둘'}, ${esc(n.title)}</b><p>${esc(n.body)}</p></div>`).join('')}
     </div>
+    <div class="foreword"><b>${esc(c.foreword.title)}</b><p>${esc(c.foreword.body)}</p></div>
     <div class="section-label" style="margin-top:22px">${esc(c.rolePrompt)}</div>
     <div class="roles" role="group" aria-label="${esc(c.rolePrompt)}">
       ${ROLES.map(r => `<button type="button" class="role" data-role="${r}" aria-pressed="${state.role === r}">${esc(c.roles[r])}</button>`).join('')}
@@ -88,24 +89,28 @@ function goPage(p, push) {
 
 function renderPage() {
   const p = state.page, total = pageCount(), items = pageItems(p);
-  const scale = D.items.scale;
-  const offset = p * D.config.questionsPerPage;
   const last = p === total - 1;
+  const c = D.copy.start;
+  // 한 페이지 = 한 PART (10문항)
+  const area = D.areas.areas.find(a => a.key === items[0].area);
+  const opt = (it, v) => {
+    const text = it.anchors[v] || c.mid[v];
+    return `<button type="button" role="radio" class="opt ${it.anchors[v] ? '' : 'mid'}" data-q="${it.id}" data-v="${v}" aria-checked="${state.answers[it.id] === v}"><span class="v">${v}</span><span class="t">${esc(text)}</span></button>`;
+  };
   app.innerHTML = `
     <div class="topbar">
       <div class="progress" aria-hidden="true"><i style="width:${((p + 1) / total) * 100}%"></i></div>
       <div class="progress-text"><span>${total}단계 중 ${p + 1}번째</span><button type="button" class="link-btn" id="restart">처음으로</button></div>
     </div>
-    ${p === 0 ? `<div class="note guide-toggle"><b>최근 1~2주간의 실제 모습을 떠올리며 답해주세요.</b><p>'이래야 하는데'가 아니라 '실제로 요즘 내가 어떤가'를, 오래 생각하지 말고 바로바로 체크하세요.</p></div>`
-      : `<p class="small guide-toggle">최근 1~2주간의 실제 모습을 떠올리며 바로바로 체크하세요.</p>`}
+    <div class="part-head"><div class="part-no">PART ${area.no}</div><h2>${esc(area.name)}</h2><p>${esc(area.question)}</p></div>
+    <p class="small guide-toggle">${esc(c.pageGuide)}</p>
     <div id="qs">
       ${items.map((it, i) => `
-        <div class="q" id="${it.id}" role="radiogroup" aria-labelledby="${it.id}-t">
-          <p id="${it.id}-t"><span class="n">${offset + i + 1}</span>${esc(it.text)}</p>
-          <div class="scale">
-            ${scale.map(s => `<button type="button" role="radio" data-q="${it.id}" data-v="${s.value}" aria-label="${s.value}점 ${esc(s.label)}" aria-checked="${state.answers[it.id] === s.value}">${s.value}</button>`).join('')}
+        <div class="q" id="${it.id}">
+          <p id="${it.id}-t"><span class="n">${it.no}</span>${esc(it.stem)}</p>
+          <div class="opts" role="radiogroup" aria-labelledby="${it.id}-t">
+            ${[1, 2, 3, 4, 5].map(v => opt(it, v)).join('')}
           </div>
-          <div class="scale-ends"><span>${esc(scale[0].label)}</span><span>${esc(scale[scale.length - 1].label)}</span></div>
         </div>`).join('')}
     </div>
     <div class="navbar">
@@ -119,7 +124,7 @@ function renderPage() {
   };
   updateNext();
 
-  app.querySelectorAll('.scale button').forEach(b => b.addEventListener('click', () => {
+  app.querySelectorAll('.opts button').forEach(b => b.addEventListener('click', () => {
     const q = b.dataset.q, v = +b.dataset.v;
     state.answers[q] = v; save();
     b.parentElement.querySelectorAll('button').forEach(x => x.setAttribute('aria-checked', String(x === b)));
@@ -178,7 +183,7 @@ window.addEventListener('popstate', () => {
 
 (async function init() {
   try {
-    D = await loadAll(['items', 'copy', 'config']);
+    D = await loadAll(['items', 'areas', 'copy', 'config']);
   } catch (e) {
     app.innerHTML = `<div class="error-box"><h2>검사를 불러오지 못했어요</h2><p class="small">잠시 후 다시 시도해 주세요.</p></div>`;
     console.error(e); return;

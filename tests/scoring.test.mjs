@@ -29,6 +29,16 @@ test('데이터 개수', () => {
   for (const k of AREA_KEYS) assert.equal(items.filter(i => i.area === k).length, 10);
 });
 
+test('문항 v2: PART마다 10문항, 상황 + 1·3·5점 행동 예시', () => {
+  for (const [i, it] of items.entries()) {
+    assert.equal(it.area, AREA_KEYS[Math.floor(i / 10)]);
+    assert.equal(it.no, (i % 10) + 1);
+    assert.ok(it.stem.length > 5);
+    assert.deepEqual(Object.keys(it.anchors).sort(), ['1', '3', '5']);
+  }
+  for (const a of areas) assert.ok(a.question, a.key);
+});
+
 test('조합표는 8영역 28쌍 × 4방향을 빠짐없이 덮는다', () => {
   const seen = new Set(combos.map(c => `${c.a}${c.aDir}${c.b}${c.bDir}`));
   assert.equal(seen.size, 112);
