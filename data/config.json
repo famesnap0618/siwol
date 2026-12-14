@@ -12,16 +12,16 @@
   "questionsPerPage": 10,
   "_googleForm": "검사 후기를 구글 폼에도 자동 제출. action 은 폼 주소의 viewform 을 formResponse 로 바꾼 것, fields 는 항목별 entry 번호(미리 채워진 링크에서 확인). 비우면 구글 폼 전송 안 함.",
   "googleForm": {
-    "action": "",
+    "action": "https://docs.google.com/forms/d/e/1FAIpQLSeqfcXE2BuT8-YeifnKanM4IFL-bPDTgSK1ZESL2P4bxvIprg/formResponse",
     "fields": {
-      "feedback": "",
-      "date": "",
-      "role": "",
-      "parentAge": "",
-      "childAge": "",
-      "highest": "",
-      "lowest": "",
-      "scores": ""
+      "feedback": "entry.638401767",
+      "date": "entry.607423046",
+      "role": "entry.490872683",
+      "parentAge": "entry.877583690",
+      "childAge": "entry.1825713435",
+      "highest": "entry.1721824970",
+      "lowest": "entry.580180415",
+      "scores": "entry.1234959411"
     }
   }
 }
