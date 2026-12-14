@@ -235,8 +235,37 @@ async function saveImage() {
 }
 
 // ---------- 검사 후기 ----------
+// 구글 폼 연동: config.googleForm.action 과 항목별 entry 번호가 있으면 함께 제출
+const gform = () => (D.config.googleForm && D.config.googleForm.action) ? D.config.googleForm : null;
+
+function formValues(text) {
+  const ex = extremes(evMe);
+  const names = rows => rows.map(r => r.area.name).join('·');
+  return {
+    feedback: text,
+    date: `${me.date.slice(0, 4)}-${me.date.slice(4, 6)}-${me.date.slice(6, 8)}`,
+    role: D.copy.start.roles[me.role],
+    parentAge: data.parentAge ?? '',
+    childAge: data.childAge ?? '',
+    highest: `${names(ex.highest)} ${ex.max}점`,
+    lowest: `${names(ex.lowest)} ${ex.min}점`,
+    scores: evMe.rows.map(r => `${r.area.name} ${r.score}`).join(' · '),
+  };
+}
+
+async function sendToGoogleForm(text) {
+  const f = gform();
+  const body = new URLSearchParams();
+  for (const [k, v] of Object.entries(formValues(text))) {
+    const entry = f.fields[k];
+    if (entry) body.append(entry.startsWith('entry.') ? entry : `entry.${entry}`, String(v));
+  }
+  // 구글 폼은 다른 사이트의 응답을 읽을 수 없게 막으므로(no-cors) 전송만 하고 결과는 확인하지 않는다
+  await fetch(f.action, { method: 'POST', mode: 'no-cors', body });
+}
+
 function renderFeedback() {
-  if (data.mode !== 'remote') return '';
+  if (data.mode !== 'remote' && !gform()) return '';
   const R = D.copy.result;
   return `
     <div class="card feedback" id="feedback" style="margin-top:14px">
@@ -251,8 +280,13 @@ async function doFeedback(btn) {
   const text = document.getElementById('fb-text').value.trim();
   if (!text) { toast('내용을 한 줄이라도 적어 주세요.'); return; }
   btn.disabled = true;
+  const jobs = [];
+  if (data.mode === 'remote') jobs.push(store.feedback(data.token, text));
+  if (gform()) jobs.push(sendToGoogleForm(text));
   try {
-    await store.feedback(data.token, text);
+    const res = await Promise.allSettled(jobs);
+    if (!res.some(r => r.status === 'fulfilled')) throw res[0].reason;
+    res.filter(r => r.status === 'rejected').forEach(r => console.warn('후기 전송 일부 실패', r.reason));
     document.getElementById('feedback').innerHTML = `<h3>${esc(D.copy.result.feedbackTitle)}</h3><p class="small" style="margin:0">${esc(D.copy.result.feedbackDone)}</p>`;
   } catch (e) { toast(e.message); btn.disabled = false; }
 }

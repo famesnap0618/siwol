@@ -146,3 +146,11 @@ test('통계 보기와 후기 표는 브라우저(anon)에서 읽을 수 없음'
     await assert.rejects(db.transaction(async tx => { await tx.exec('set local role anon'); await tx.query(q); }), /permission denied/);
   }
 });
+
+test('결과 조회에 내 나이만 포함 (배우자 나이는 없음)', async () => {
+  const a = await rpc('submit_result', { p_role: 'm', p_answers: answersFor(MOM), p_parent_age: 35, p_child_age: 5 });
+  await rpc('submit_result', { p_role: 'f', p_answers: answersFor(DAD), p_invite: a.inviteToken, p_parent_age: 37, p_child_age: 5 });
+  const g = await rpc('get_result', { p_token: a.token });
+  assert.equal(g.parentAge, 35); assert.equal(g.childAge, 5);
+  assert.ok(!JSON.stringify(g.partner).includes('37'));
+});
