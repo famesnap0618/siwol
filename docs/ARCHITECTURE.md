@@ -114,7 +114,8 @@ tests/db.test.mjs                   SQL 함수 테스트 (로컬 Postgres)
 ## 7. 서버를 켜는 순서
 
 1. Supabase 프로젝트 생성 → SQL Editor에서 `0001_init.sql` 실행
-2. `data/config.json`에 `supabaseUrl`, `supabaseAnonKey`(공개 키) 입력 → `npm run data`
+2. `data/config.json`에 `supabaseUrl`, `supabaseAnonKey` 입력 → `npm run data` → `npm run check:server`로 연결 확인
+   - 키는 **Publishable key**(`sb_publishable_…`) 또는 예전 **anon public** 키(`eyJ…`)만 사용. Secret / service_role 키는 절대 넣지 않음 (확인 스크립트가 막음)
 3. 알림: 메일 발송 서비스(Resend 등) 키를 Supabase 비밀 설정에 넣고 `notify` 함수 배포
 4. 개인정보 처리방침 페이지 연결
 

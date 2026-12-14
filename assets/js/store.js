@@ -25,11 +25,14 @@ function createStore(config) {
 
   async function rpc(fn, args) {
     let res;
+    // 새 형식의 공개 키(sb_publishable_…)는 apikey 헤더로만 보낸다.
+    // 예전 형식(anon 키, eyJ… 로 시작하는 JWT)이면 Authorization 헤더도 함께 보낸다.
+    const key = config.supabaseAnonKey;
+    const headers = { 'Content-Type': 'application/json', apikey: key };
+    if (key.startsWith('eyJ')) headers.Authorization = `Bearer ${key}`;
     try {
       res = await fetch(`${config.supabaseUrl.replace(/\/$/, '')}/rest/v1/rpc/${fn}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', apikey: config.supabaseAnonKey, Authorization: `Bearer ${config.supabaseAnonKey}` },
-        body: JSON.stringify(args),
+        method: 'POST', headers, body: JSON.stringify(args),
       });
     } catch { throw new StoreError('network'); }
     const body = await res.json().catch(() => null);
