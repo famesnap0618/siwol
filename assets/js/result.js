@@ -1,11 +1,11 @@
 (function () {
 // 결과 페이지 (본 결과 + 부부 비교)
-const { loadAll, esc, fill, fmtDate, shareLink, copyText, toast, ICON } = globalThis.SiwolCommon;
+const { loadAll, esc, fill, fmtDate, siteURL, shareLink, copyText, toast, ICON } = globalThis.SiwolCommon;
 const { evaluate, extremes, compareCouple, idealRange } = globalThis.SiwolScoring;
 const { radarSVG } = globalThis.SiwolRadar;
 
 const app = document.getElementById('app');
-let D, me, partner, evMe, evPartner, data, store;
+let D, me, partner, evMe, evPartner, data, store, shared;
 
 const roleName = (p, other) => {
   const n = D.copy.start.roles[p.role];
@@ -96,7 +96,6 @@ function renderCoupleSlot() {
           <div><div class="small">우리 가족 코드</div><div class="code">${esc(data.familyCode)}</div></div>
           ${data.inviteToken ? `<button type="button" class="btn blue" data-act="invite">배우자에게 링크 보내기</button>` : ''}
         </div>
-        ${subscribeForm('partner_done', R.partnerDoneLabel)}
         <p class="small" style="margin-top:10px">${esc(R.lockedNoteRemote)}</p>` : `
         <button type="button" class="btn blue btn-block" data-act="invite">배우자에게 링크 보내기</button>
         <p class="small" style="margin-top:10px">${esc(R.lockedNote)}</p>`}
@@ -119,7 +118,7 @@ function renderMain() {
   const prev = data.previous;
   if (prev) series.push({ scores: prev.scores, color: '#a99f94', dashed: true });
   app.innerHTML = `
-    <div class="eyebrow">${esc(D.copy.brand)}</div>
+    <div class="eyebrow">${esc(shared ? R.sharedEyebrow : D.copy.brand)}</div>
     <h1>${esc(R.title)}</h1>
     <div class="meta">${fmtDate(me.date)} · ${esc(D.copy.start.roles[me.role])}</div>
 
@@ -133,31 +132,140 @@ function renderMain() {
       <p class="small">${esc(R.disclaimer)}</p>
     </div>
 
+    ${shared ? renderSharedCta() : `
     <div class="btn-row" style="margin-top:16px">
       <button type="button" class="btn" data-act="image">${ICON.share}지도 이미지 저장</button>
       <button type="button" class="btn outline" data-act="${partner ? 'compare' : 'invite'}">${ICON.people}${partner ? '겹쳐 보기' : '배우자에게 보내기'}</button>
     </div>
-    <p class="hint">${esc(R.inviteHint)}</p>
+    <p class="hint">${esc(R.inviteHint)}</p>`}
+
+    ${renderBook()}
 
     <div class="section-label">영역별로 보기</div>
     ${renderAreas()}
 
-    ${renderFeedback()}
-
+    ${shared ? renderSharedCta() : `
     <div style="margin-top:14px">${renderCoupleSlot()}</div>
 
-    <div class="card book" id="book" style="margin-top:14px">
-      <div class="label">이 결과를 읽는 책</div>
-      <h3>${esc(D.copy.bookTitle)}</h3>
-      <p>${esc(R.bookIntro)}</p>
-      <div class="btn-row">
-        <button type="button" class="btn" data-act="notify">출간 알림 받기</button>
-        <button type="button" class="btn ghost-dark" data-act="save">결과 저장</button>
-      </div>
-      <div id="book-form" class="hidden" style="margin-top:14px">${subscribeForm('book_release', R.notify)}</div>
-    </div>
+    ${renderShare()}
+
     <p class="footnote">${esc(R.retest)}</p>
-    <p class="footnote"><a href="${esc(store.retestURL(data))}">검사 다시 하기</a></p>`;
+    <p class="footnote"><a href="${esc(store.retestURL(data))}">검사 다시 하기</a></p>
+
+    ${renderFeedback()}`}`;
+}
+
+// ---------- 도서 ----------
+function renderBook() {
+  const R = D.copy.result, C = D.config;
+  return `
+    <div class="card book${C.bookCover ? ' has-cover' : ''}" id="book" style="margin-top:14px">
+      ${C.bookCover ? `<img class="book-cover" src="${esc(C.bookCover)}" alt="${esc(D.copy.bookTitle)} 표지" loading="lazy">` : ''}
+      <div class="book-text">
+        <div class="label">${esc(R.bookLabel)}</div>
+        <h3>${esc(D.copy.bookTitle)}</h3>
+        <p>${esc(R.bookIntro)}</p>
+        <button type="button" class="btn" data-act="book">${esc(R.bookMore)}</button>
+      </div>
+    </div>`;
+}
+
+// ---------- 결과 공유 ----------
+const KAKAO_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 3.5c-5 0-9 3.1-9 7 0 2.5 1.7 4.7 4.2 6l-1 3.7c-.1.3.3.6.6.4l4.4-2.9h.8c5 0 9-3.1 9-7s-4-7.2-9-7.2Z"/></svg>';
+
+function renderShare() {
+  const R = D.copy.result;
+  return `
+    <div class="card share" id="share" style="margin-top:14px">
+      <h3>${esc(R.shareTitle)}</h3>
+      <p class="small">${esc(R.shareBody)}</p>
+      <div class="btn-row">
+        <button type="button" class="btn kakao" data-act="kakao">${KAKAO_ICON}내 결과 카카오톡 공유</button>
+        <button type="button" class="btn outline" data-act="sns">${ICON.share}SNS로 결과 공유</button>
+      </div>
+      <div id="sns-more" class="sns-more hidden">
+        <a class="btn outline" data-sns="facebook" href="#">페이스북</a>
+        <a class="btn outline" data-sns="x" href="#">X(트위터)</a>
+        <a class="btn outline" data-sns="band" href="#">밴드</a>
+        <button type="button" class="btn outline" data-act="copy">링크 복사</button>
+      </div>
+    </div>`;
+}
+
+function renderSharedCta() {
+  const R = D.copy.result;
+  return `
+    <div class="card shared-cta" style="margin-top:16px">
+      <h3>${esc(R.sharedCtaTitle)}</h3>
+      <p class="small">${esc(R.sharedCtaBody)}</p>
+      <a class="btn btn-block" href="index.html">${esc(R.sharedCta)}</a>
+    </div>`;
+}
+
+// 공유용 링크: 내 점수만 담은 주소(나이·후기·배우자 정보 없음)
+const shareURL = () => store.shareURL(data);
+
+let kakaoReady;
+function loadKakao() {
+  if (!D.config.kakaoJsKey) return Promise.resolve(null);
+  if (!kakaoReady) kakaoReady = new Promise(res => {
+    if (globalThis.Kakao) return res(globalThis.Kakao);
+    const sc = Object.assign(document.createElement('script'), {
+      src: 'https://t1.kakaocdn.net/kakao_js_sdk/2.7.4/kakao.min.js', crossOrigin: 'anonymous',
+    });
+    sc.onload = () => res(globalThis.Kakao || null);
+    sc.onerror = () => res(null);
+    document.head.appendChild(sc);
+  }).then(K => {
+    if (K && !K.isInitialized()) K.init(D.config.kakaoJsKey);
+    return K;
+  });
+  return kakaoReady;
+}
+
+async function shareKakao() {
+  const R = D.copy.result, url = shareURL();
+  const K = await loadKakao();
+  if (K && K.Share) {
+    try {
+      K.Share.sendDefault({
+        objectType: 'feed',
+        content: {
+          title: `${R.title} — ${coreText()}`,
+          description: R.shareText,
+          imageUrl: siteURL(D.config, D.config.shareImage || 'assets/img/og.png'),
+          link: { mobileWebUrl: url, webUrl: url },
+        },
+        buttons: [
+          { title: '결과 보기', link: { mobileWebUrl: url, webUrl: url } },
+          { title: '나도 검사하기', link: { mobileWebUrl: siteURL(D.config, ''), webUrl: siteURL(D.config, '') } },
+        ],
+      });
+      return;
+    } catch (e) { console.warn('카카오 공유 실패', e); }
+  }
+  // 카카오 키가 없거나 실패하면: 휴대폰 공유창(카카오톡 선택 가능) → 안 되면 링크 복사
+  return shareLink({ title: R.title, text: R.shareText, url });
+}
+
+async function shareSNS() {
+  const R = D.copy.result, url = shareURL();
+  if (navigator.share) {
+    try { await navigator.share({ title: R.title, text: R.shareText, url }); return; }
+    catch (e) { if (e && e.name === 'AbortError') return; }
+  }
+  // 공유창이 없는 PC 등: SNS 버튼 펼치기
+  const box = document.getElementById('sns-more');
+  const u = encodeURIComponent(url), t = encodeURIComponent(R.shareText);
+  const links = {
+    facebook: `https://www.facebook.com/sharer/sharer.php?u=${u}`,
+    x: `https://twitter.com/intent/tweet?text=${t}&url=${u}`,
+    band: `https://band.us/plugin/share?body=${encodeURIComponent(R.shareText + '\n' + url)}&route=${encodeURIComponent(location.host)}`,
+  };
+  box.querySelectorAll('[data-sns]').forEach(a => {
+    a.href = links[a.dataset.sns]; a.target = '_blank'; a.rel = 'noopener';
+  });
+  box.classList.remove('hidden');
 }
 
 // ---------- 부부 비교 ----------
@@ -292,29 +400,6 @@ async function doFeedback(btn) {
 }
 
 // ---------- 동작 ----------
-function subscribeForm(purpose, label) {
-  if (data.mode !== 'remote') return '';
-  return `
-    <div class="sub-form" data-purpose="${purpose}">
-      <label class="small" for="em-${purpose}">${esc(label)}</label>
-      <div class="sub-row"><input id="em-${purpose}" class="input" type="email" inputmode="email" autocomplete="email" placeholder="이메일 주소">
-      <button type="button" class="btn" data-act="subscribe">신청</button></div>
-      <label class="consent"><input type="checkbox"> ${esc(D.copy.result.consent)}${D.config.privacyUrl ? ` <a href="${esc(D.config.privacyUrl)}" target="_blank" rel="noopener">자세히</a>` : ''}</label>
-    </div>`;
-}
-
-async function doSubscribe(btn) {
-  const box = btn.closest('.sub-form');
-  const email = box.querySelector('input[type=email]').value.trim();
-  if (!box.querySelector('input[type=checkbox]').checked) { toast(new store.StoreError('consent_required').message); return; }
-  if (!email) { toast('이메일 주소를 입력해 주세요.'); return; }
-  btn.disabled = true;
-  try {
-    await store.subscribe(data.token, box.dataset.purpose, 'email', email);
-    box.innerHTML = `<p class="small" style="margin:0">신청했어요. ${box.dataset.purpose === 'partner_done' ? '배우자가 검사를 마치면' : '책이 나오면'} 이메일로 알려드릴게요.</p>`;
-  } catch (e) { toast(e.message); btn.disabled = false; }
-}
-
 async function act(name, btn) {
   const R = D.copy.result;
   switch (name) {
@@ -327,16 +412,16 @@ async function act(name, btn) {
     case 'compare': history.pushState({ v: 'compare' }, '', withView('compare')); renderCompare(); window.scrollTo({ top: 0 }); return;
     case 'main': history.back(); return;
     case 'sendback': return shareLink({ title: '두 지도를 겹쳐 보기', text: '우리 둘의 양육 태도 지도를 겹쳐 봤어요.', url: store.resultURL(data, true) + '&view=compare' });
-    case 'save': {
-      const ok = await copyText(store.resultURL(data));
-      toast(ok ? '결과 링크를 복사했어요. 메모나 카카오톡 나에게 보내기에 저장해 두세요.' : '주소창의 링크를 저장해 두세요.');
+    case 'book':
+      if (D.config.bookUrl) { window.open(D.config.bookUrl, '_blank', 'noopener'); return; }
+      toast('도서 안내 페이지를 준비하고 있어요.'); return;
+    case 'kakao': return shareKakao();
+    case 'sns': return shareSNS();
+    case 'copy': {
+      const ok = await copyText(shareURL());
+      toast(ok ? '결과 링크를 복사했어요.' : shareURL());
       return;
     }
-    case 'notify':
-      if (D.config.notifyUrl) { window.open(D.config.notifyUrl, '_blank', 'noopener'); return; }
-      if (data.mode === 'remote') { document.getElementById('book-form').classList.remove('hidden'); return; }
-      toast('출간 알림 신청은 곧 열립니다.'); return;
-    case 'subscribe': return doSubscribe(btn);
     case 'feedback': return doFeedback(btn);
   }
 }
@@ -367,6 +452,8 @@ const SAMPLE = 'result.html?r=m&d=20261021&s=24-31-40-30-38-28-37-22';
     store = globalThis.SiwolStore.createStore(D.config);
     data = await store.load(params);
     me = data.me; partner = data.partner;
+    shared = params.get('sh') === '1' && data.mode === 'url';
+    if (shared) partner = null;
   } catch (e) {
     console.error(e);
     // 점수 없이 열었을 때(예: result.html 을 직접 연 경우)는 안내 + 예시 결과 링크

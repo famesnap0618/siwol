@@ -160,6 +160,19 @@ h2 { font-size: 20px; line-height: 1.4; margin: 0 0 8px; }
 .book .label { color: var(--accent); font-size: 13px; font-weight: 700; letter-spacing: .08em; }
 .book h3 { font-size: 22px; margin: 8px 0; }
 .book p { color: rgba(255,255,255,.82); font-size: 15px; margin: 0 0 18px; }
+.book .btn { width: 100%; }
+.book.has-cover { display: grid; grid-template-columns: 112px 1fr; gap: 18px; align-items: start; }
+.book-cover { width: 112px; border-radius: 6px; box-shadow: 0 8px 20px rgba(0,0,0,.35); display: block; }
+@media (max-width: 380px) { .book.has-cover { grid-template-columns: 88px 1fr; gap: 14px; } .book-cover { width: 88px; } }
+
+.share h3, .shared-cta h3 { font-size: 18px; margin: 0 0 6px; }
+.share .small, .shared-cta .small { margin: 0 0 14px; }
+.share .btn-row { grid-template-columns: 1fr; }
+.btn.kakao { background: #fee500; border-color: #fee500; color: #191919; }
+.sns-more { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+.sns-more .btn { font-size: 14px; min-height: 44px; text-decoration: none; }
+.shared-cta { border: 2px solid var(--accent); }
+
 .footnote { text-align: center; font-size: 13px; color: var(--muted); margin: 22px 8px 0; }
 
 /* ---------- compare ---------- */

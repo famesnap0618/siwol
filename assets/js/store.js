@@ -108,6 +108,11 @@ function createStore(config) {
       return siteURL(config, `result.html?${encodePerson(a)}${b ? '&' + encodePerson(b, 'p') : ''}`);
     },
 
+    /** SNS 공유용 링크: 내 점수만 담는다 (토큰·나이·배우자 정보 없음) */
+    shareURL(data) {
+      return siteURL(config, `result.html?${encodePerson(data.me)}&sh=1`);
+    },
+
     /** 6개월 뒤 재검사 링크 (서버 모드에서만 이전 결과와 연결) */
     retestURL(data) {
       return data.mode === 'remote' ? `index.html?prev=${encodeURIComponent(data.token)}` : 'index.html';
