@@ -181,7 +181,7 @@ function renderShare() {
       <p class="small">${esc(R.shareBody)}</p>
       <div class="btn-row">
         <button type="button" class="btn kakao" data-act="kakao">${KAKAO_ICON}내 결과 카카오톡 공유</button>
-        <button type="button" class="btn outline" data-act="sns">${ICON.share}SNS로 결과 공유</button>
+        <button type="button" class="btn outline" data-act="sns">${ICON.share}SNS로 검사 공유</button>
       </div>
       <div id="sns-more" class="sns-more hidden">
         <a class="btn outline" data-sns="facebook" href="#">페이스북</a>
@@ -251,25 +251,11 @@ async function shareKakao() {
 // 카카오톡·인스타그램·페이스북 등 앱 안에서 연 브라우저 (공유창이 막힌 경우가 많음)
 const IN_APP = /KAKAOTALK|Instagram|FBAN|FBAV|NAVER\(inapp|Line\/|everytimeApp|DaumApps/i.test(navigator.userAgent);
 
-async function shareSNS(btn) {
-  const R = D.copy.result, url = shareURL();
-  const text = `${R.shareText}\n${url}`;
+// SNS 공유: 검사 링크(첫 화면)를 휴대폰 공유창으로 → 인스타그램 Messages·Feed·Stories, 밴드, 카카오톡 등 선택
+async function shareSNS() {
+  const R = D.copy.result, url = siteURL(D.config, '');
   if (navigator.share) {
-    // 휴대폰: 결과 이미지 + 링크를 공유창으로 (인스타그램 Messages·Feed·Stories, 카카오톡, 밴드 등 선택)
-    if (navigator.canShare) {
-      if (btn) btn.disabled = true;
-      try {
-        const file = await makeImageFile(true);
-        if (navigator.canShare({ files: [file], text })) {
-          await navigator.share({ files: [file], title: R.title, text });
-          return;
-        }
-      } catch (e) {
-        if (e && e.name === 'AbortError') return;
-        console.warn('이미지 공유 실패, 링크로 공유', e);
-      } finally { if (btn) btn.disabled = false; }
-    }
-    try { await navigator.share({ title: R.title, text: R.shareText, url }); return; }
+    try { await navigator.share({ title: R.snsTitle, text: R.snsText, url }); return; }
     catch (e) { if (e && e.name === 'AbortError') return; }
   }
   if (IN_APP) {
@@ -279,11 +265,11 @@ async function shareSNS(btn) {
   }
   // 공유창이 없는 PC 등: SNS 버튼 펼치기
   const box = document.getElementById('sns-more');
-  const u = encodeURIComponent(url), t = encodeURIComponent(R.shareText);
+  const u = encodeURIComponent(url), t = encodeURIComponent(R.snsText);
   const links = {
     facebook: `https://www.facebook.com/sharer/sharer.php?u=${u}`,
     x: `https://twitter.com/intent/tweet?text=${t}&url=${u}`,
-    band: `https://band.us/plugin/share?body=${encodeURIComponent(R.shareText + '\n' + url)}&route=${encodeURIComponent(location.host)}`,
+    band: `https://band.us/plugin/share?body=${encodeURIComponent(R.snsText + '\n' + url)}&route=${encodeURIComponent(location.host)}`,
   };
   box.querySelectorAll('[data-sns]').forEach(a => {
     a.href = links[a.dataset.sns]; a.target = '_blank'; a.rel = 'noopener';
@@ -332,16 +318,11 @@ function renderCompare() {
 }
 
 // ---------- 이미지 저장 ----------
-// forShare: SNS 공유용이면 맨 아래 문구를 "나도 검사해 보기 · 사이트 주소"로
-async function makeImageFile(forShare = false) {
+async function makeImageFile() {
   const W = 1080, H = 1350, font = "'Pretendard Variable', Pretendard, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif";
   const radar = radarSVG({ areas: D.areas.areas, series: [{ scores: me.scores, bands: evMe.rows.map(r => r.band) }], scoreLabels: true, size: 360, fontFamily: font })
     .replace('<svg ', '<svg x="90" y="250" width="900" height="900" ');
   const R = D.copy.result;
-  const host = new URL(siteURL(D.config, '')).host;
-  const bottom = forShare
-    ? `<text x="90" y="1272" font-size="28" font-weight="700" fill="#ee7d2b">${esc(R.shareImageCta)} · ${esc(host)}</text>`
-    : `<text x="90" y="1270" font-size="26" fill="#8a8178">${esc(R.inviteHint)}</text>`;
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" font-family="${font}">
     <rect width="100%" height="100%" fill="#faf5ee"/>
     <text x="90" y="130" font-size="30" font-weight="700" fill="#ee7d2b" letter-spacing="3">${esc(D.copy.brand)}</text>
@@ -349,7 +330,7 @@ async function makeImageFile(forShare = false) {
     <text x="90" y="250" font-size="30" fill="#8a8178">${esc(fmtDate(me.date))} · ${esc(D.copy.start.roles[me.role])}</text>
     ${radar}
     <text x="90" y="1210" font-size="32" font-weight="700" fill="#2b2622">${esc(coreText())}</text>
-    ${bottom}
+    <text x="90" y="1270" font-size="26" fill="#8a8178">${esc(R.inviteHint)}</text>
   </svg>`;
   const img = new Image();
   const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml;charset=utf-8' }));
@@ -451,10 +432,11 @@ async function act(name, btn) {
       if (D.config.bookUrl) { window.open(D.config.bookUrl, '_blank', 'noopener'); return; }
       toast('도서 안내 페이지를 준비하고 있어요.'); return;
     case 'kakao': return shareKakao();
-    case 'sns': return shareSNS(btn);
+    case 'sns': return shareSNS();
     case 'copy': {
-      const ok = await copyText(shareURL());
-      toast(ok ? '결과 링크를 복사했어요.' : shareURL());
+      const link = siteURL(D.config, '');
+      const ok = await copyText(link);
+      toast(ok ? '검사 링크를 복사했어요.' : link);
       return;
     }
     case 'feedback': return doFeedback(btn);
