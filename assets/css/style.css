@@ -162,7 +162,7 @@ h2 { font-size: 20px; line-height: 1.4; margin: 0 0 8px; }
 .book p { color: rgba(255,255,255,.82); font-size: 15px; margin: 0 0 18px; }
 .book .btn { width: 100%; }
 .book.has-cover { display: grid; grid-template-columns: 112px 1fr; gap: 18px; align-items: start; }
-.book-cover { width: 112px; border-radius: 6px; box-shadow: 0 8px 20px rgba(0,0,0,.35); display: block; }
+.book-cover { width: 112px; border-radius: 10px; background: #fff; display: block; }
 @media (max-width: 380px) { .book.has-cover { grid-template-columns: 88px 1fr; gap: 14px; } .book-cover { width: 88px; } }
 
 .share h3, .shared-cta h3 { font-size: 18px; margin: 0 0 6px; }
