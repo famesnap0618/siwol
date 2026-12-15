@@ -248,11 +248,34 @@ async function shareKakao() {
   return shareLink({ title: R.title, text: R.shareText, url });
 }
 
-async function shareSNS() {
+// 카카오톡·인스타그램·페이스북 등 앱 안에서 연 브라우저 (공유창이 막힌 경우가 많음)
+const IN_APP = /KAKAOTALK|Instagram|FBAN|FBAV|NAVER\(inapp|Line\/|everytimeApp|DaumApps/i.test(navigator.userAgent);
+
+async function shareSNS(btn) {
   const R = D.copy.result, url = shareURL();
+  const text = `${R.shareText}\n${url}`;
   if (navigator.share) {
+    // 휴대폰: 결과 이미지 + 링크를 공유창으로 (인스타그램 Messages·Feed·Stories, 카카오톡, 밴드 등 선택)
+    if (navigator.canShare) {
+      if (btn) btn.disabled = true;
+      try {
+        const file = await makeImageFile(true);
+        if (navigator.canShare({ files: [file], text })) {
+          await navigator.share({ files: [file], title: R.title, text });
+          return;
+        }
+      } catch (e) {
+        if (e && e.name === 'AbortError') return;
+        console.warn('이미지 공유 실패, 링크로 공유', e);
+      } finally { if (btn) btn.disabled = false; }
+    }
     try { await navigator.share({ title: R.title, text: R.shareText, url }); return; }
     catch (e) { if (e && e.name === 'AbortError') return; }
+  }
+  if (IN_APP) {
+    const ok = await copyText(url);
+    toast(`${ok ? '링크를 복사했어요. ' : ''}${R.inAppHint}`);
+    return;
   }
   // 공유창이 없는 PC 등: SNS 버튼 펼치기
   const box = document.getElementById('sns-more');
@@ -309,11 +332,16 @@ function renderCompare() {
 }
 
 // ---------- 이미지 저장 ----------
-async function saveImage() {
+// forShare: SNS 공유용이면 맨 아래 문구를 "나도 검사해 보기 · 사이트 주소"로
+async function makeImageFile(forShare = false) {
   const W = 1080, H = 1350, font = "'Pretendard Variable', Pretendard, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif";
   const radar = radarSVG({ areas: D.areas.areas, series: [{ scores: me.scores, bands: evMe.rows.map(r => r.band) }], scoreLabels: true, size: 360, fontFamily: font })
     .replace('<svg ', '<svg x="90" y="250" width="900" height="900" ');
   const R = D.copy.result;
+  const host = new URL(siteURL(D.config, '')).host;
+  const bottom = forShare
+    ? `<text x="90" y="1272" font-size="28" font-weight="700" fill="#ee7d2b">${esc(R.shareImageCta)} · ${esc(host)}</text>`
+    : `<text x="90" y="1270" font-size="26" fill="#8a8178">${esc(R.inviteHint)}</text>`;
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" font-family="${font}">
     <rect width="100%" height="100%" fill="#faf5ee"/>
     <text x="90" y="130" font-size="30" font-weight="700" fill="#ee7d2b" letter-spacing="3">${esc(D.copy.brand)}</text>
@@ -321,7 +349,7 @@ async function saveImage() {
     <text x="90" y="250" font-size="30" fill="#8a8178">${esc(fmtDate(me.date))} · ${esc(D.copy.start.roles[me.role])}</text>
     ${radar}
     <text x="90" y="1210" font-size="32" font-weight="700" fill="#2b2622">${esc(coreText())}</text>
-    <text x="90" y="1270" font-size="26" fill="#8a8178">${esc(R.inviteHint)}</text>
+    ${bottom}
   </svg>`;
   const img = new Image();
   const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml;charset=utf-8' }));
@@ -330,16 +358,23 @@ async function saveImage() {
     const canvas = Object.assign(document.createElement('canvas'), { width: W, height: H });
     canvas.getContext('2d').drawImage(img, 0, 0, W, H);
     const blob = await new Promise(r => canvas.toBlob(r, 'image/png'));
-    const file = new File([blob], `양육태도지도_${me.date}.png`, { type: 'image/png' });
+    return new File([blob], `양육태도지도_${me.date}.png`, { type: 'image/png' });
+  } finally { URL.revokeObjectURL(url); }
+}
+
+async function saveImage() {
+  const R = D.copy.result;
+  try {
+    const file = await makeImageFile();
     if (navigator.canShare && navigator.canShare({ files: [file] })) {
       try { await navigator.share({ files: [file], title: R.title }); return; } catch (e) { if (e.name === 'AbortError') return; }
     }
-    const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: file.name });
+    const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(file), download: file.name });
     document.body.appendChild(a); a.click(); a.remove();
     toast('지도 이미지를 저장했어요.');
   } catch (e) {
     console.error(e); toast('이미지를 만들지 못했어요. 화면을 캡처해 주세요.');
-  } finally { URL.revokeObjectURL(url); }
+  }
 }
 
 // ---------- 검사 후기 ----------
@@ -416,7 +451,7 @@ async function act(name, btn) {
       if (D.config.bookUrl) { window.open(D.config.bookUrl, '_blank', 'noopener'); return; }
       toast('도서 안내 페이지를 준비하고 있어요.'); return;
     case 'kakao': return shareKakao();
-    case 'sns': return shareSNS();
+    case 'sns': return shareSNS(btn);
     case 'copy': {
       const ok = await copyText(shareURL());
       toast(ok ? '결과 링크를 복사했어요.' : shareURL());
